@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <!-- 가로 모드 최적화 및 핀치 줌 방지 -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, orientation=landscape">
+    <title>배드민턴 복식 심판 점수판</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800;900&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            touch-action: manipulation; /* 더블 탭 줌 방지 */
+            -webkit-user-select: none; /* 텍스트 선택 방지 */
+            user-select: none;
+            overscroll-behavior: none; /* 당겨서 새로고침 방지 */
+        }
+
+        /* 코트 라인 애니메이션 및 스타일 */
+        .court-bg {
+            background-color: #047857; /* 에메랄드 그린 (표준 배드민턴 코트 색상) */
+        }
+        
+        .active-court {
+            background-color: rgba(253, 224, 71, 0.35); /* 활성화된 서비스/리시브 코트 하이라이트 */
+            transition: background-color 0.3s ease;
+        }
+
+        /* 셔틀콕 아이콘 애니메이션 */
+        @keyframes float {
+            0%, 100% { transform: translateY(0px) rotate(0deg); }
+            50% { transform: translateY(-3px) rotate(5deg); }
+        }
+        .shuttle-icon {
+            animation: float 2s ease-in-out infinite;
+        }
+
+        /* 스코어 텍스트 글로우 */
+        .score-text {
+            text-shadow: 0 4px 20px rgba(0,0,0,0.5);
+            font-variant-numeric: tabular-nums;
+        }
+        
+        /* 모달 배경 블러 */
+        .backdrop-blur {
+            backdrop-filter: blur(4px);
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white h-screen w-full flex flex-col overflow-hidden">
+
+    <header class="flex justify-between items-center px-6 py-3 bg-gray-800 border-b border-gray-700 shadow-lg z-10 shrink-0">
+        <div class="flex items-center space-x-4">
+            <h1 class="text-xl font-bold tracking-wider text-emerald-400">BWF SCOREBOARD</h1>
+            <span class="text-xs bg-gray-700 px-2 py-1 rounded text-gray-300">복식 (Doubles)</span>
+        </div>
+        <div class="flex space-x-3">
+            <button id="btn-undo" class="px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg font-semibold text-sm transition shadow">
+                <svg class="w-4 h-4 inline-block mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"></path></svg> 실행취소
+            </button>
+            <button id="btn-swap" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 rounded-lg font-semibold text-sm transition shadow">
+                <svg class="w-4 h-4 inline-block mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path></svg> 코트 변경
+            </button>
+            <button id="btn-reset" class="px-4 py-2 bg-red-600 hover:bg-red-500 rounded-lg font-semibold text-sm transition shadow">
+                새 게임 / 설정
+            </button>
+        </div>
+    </header>
+
+    <main class="flex-1 flex w-full p-4 gap-4 overflow-hidden relative">
+        
+        <!-- 좌측 팀 (Left Team) -->
+        <button id="btn-score-left" class="flex-1 bg-gray-800 rounded-2xl flex flex-col items-center justify-center border-4 border-transparent hover:border-gray-600 active:bg-gray-700 transition relative group shadow-2xl">
+            <div id="left-serving-indicator" class="absolute top-4 w-full text-center text-yellow-400 font-bold opacity-0 transition-opacity">
+                ▶ SERVING
+            </div>
+            <div id="left-team-name" class="text-2xl font-bold text-gray-300 mb-2">Team L</div>
+            <div id="left-score" class="text-[12vw] leading-none font-black score-text text-white">0</div>
+            <div class="absolute bottom-4 opacity-50 group-hover:opacity-100 text-sm">터치하여 득점</div>
+        </button>
+
+        <div class="w-1/2 md:w-[45%] h-full relative rounded-xl overflow-hidden shadow-2xl court-bg border-4 border-white flex flex-col">
+            <!-- 코트 라인 그리기 (Absolute Position) -->
+            <!-- 네트 (Net) 명확하게 수정 -->
+            <div class="absolute left-1/2 top-0 bottom-0 w-5 -ml-[10px] z-[5] flex flex-col justify-between items-center pointer-events-none drop-shadow-2xl">
+                <!-- 네트 그물망 패턴 -->
+                <div class="absolute inset-0 bg-gray-900 border-x-2 border-black opacity-80" style="background-image: repeating-linear-gradient(45deg, transparent, transparent 2px, rgba(255,255,255,0.3) 2px, rgba(255,255,255,0.3) 4px), repeating-linear-gradient(-45deg, transparent, transparent 2px, rgba(255,255,255,0.3) 2px, rgba(255,255,255,0.3) 4px);"></div>
+                <!-- 흰색 띠 (상단 테이프) -->
+                <div class="absolute top-0 bottom-0 w-1.5 bg-white z-10 shadow-[0_0_8px_rgba(255,255,255,1)]"></div>
+                <!-- 네트 지주식 기둥 (Top/Bottom) -->
+                <div class="w-5 h-5 bg-gray-300 rounded-full border-4 border-gray-800 shadow-lg z-20 -mt-2"></div>
+                <div class="w-5 h-5 bg-gray-300 rounded-full border-4 border-gray-800 shadow-lg z-20 -mb-2"></div>
+            </div>
+            <!-- 왼쪽 숏 서비스 라인 -->
+            <div class="absolute left-[30%] top-0 bottom-0 w-0.5 bg-white opacity-80 z-0"></div>
+            <!-- 오른쪽 숏 서비스 라인 -->
+            <div class="absolute right-[30%] top-0 bottom-0 w-0.5 bg-white opacity-80 z-0"></div>
+            <!-- 복식 롱 서비스 라인 (좌/우) -->
+            <div class="absolute left-[6%] top-0 bottom-0 w-0.5 bg-white opacity-80 z-0"></div>
+            <div class="absolute right-[6%] top-0 bottom-0 w-0.5 bg-white opacity-80 z-0"></div>
+            <!-- 센터 라인 (좌/우) -->
+            <div class="absolute left-0 right-[70%] top-1/2 h-0.5 bg-white opacity-80 z-0 -mt-[1px]"></div>
+            <div class="absolute left-[70%] right-0 top-1/2 h-0.5 bg-white opacity-80 z-0 -mt-[1px]"></div>
+
+            <!-- 선수 위치 그리드 -->
+            <div class="absolute inset-0 z-10 flex">
+                <!-- 좌측 팀 영역 -->
+                <div class="flex-1 flex flex-col border-r-2 border-transparent">
+                    <!-- 좌측 팀 상단 코트 (Left Court) -->
+                    <div id="court-left-top" class="flex-1 flex items-center justify-center relative p-2">
+                        <div class="bg-gray-900/80 px-3 py-2 rounded-lg text-center shadow-lg border border-gray-600 min-w-[100px]">
+                            <span class="block text-xs text-gray-400 mb-0.5">Left Court</span>
+                            <span id="name-left-top" class="font-bold text-white whitespace-nowrap">L.Player 2</span>
+                            <div class="server-icon-container absolute -right-3 top-1/2 -translate-y-1/2 hidden">
+                                <svg viewBox="0 0 24 24" class="w-8 h-8 text-yellow-400 shuttle-icon drop-shadow-md" fill="currentColor"><path d="M12,21 C10,21 8.5,19.5 8.5,18 C8.5,16.5 10,15 12,15 C14,15 15.5,16.5 15.5,18 C15.5,19.5 14,21 12,21 Z M12,14 L8,2 L16,2 L12,14 Z M7,4 L10,14 L5,6 L7,4 Z M17,4 L19,6 L14,14 L17,4 Z"></path></svg>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- 좌측 팀 하단 코트 (Right Court) -->
+                    <div id="court-left-bottom" class="flex-1 flex items-center justify-center relative p-2 border-t border-transparent">
+                        <div class="bg-gray-900/80 px-3 py-2 rounded-lg text-center shadow-lg border border-gray-600 min-w-[100px]">
+                            <span class="block text-xs text-gray-400 mb-0.5">Right Court</span>
+                            <span id="name-left-bottom" class="font-bold text-white whitespace-nowrap">L.Player 1</span>
+                            <div class="server-icon-container absolute -right-3 top-1/2 -translate-y-1/2 hidden">
+                                <svg viewBox="0 0 24 24" class="w-8 h-8 text-yellow-400 shuttle-icon drop-shadow-md" fill="currentColor"><path d="M12,21 C10,21 8.5,19.5 8.5,18 C8.5,16.5 10,15 12,15 C14,15 15.5,16.5 15.5,18 C15.5,19.5 14,21 12,21 Z M12,14 L8,2 L16,2 L12,14 Z M7,4 L10,14 L5,6 L7,4 Z M17,4 L19,6 L14,14 L17,4 Z"></path></svg>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 우측 팀 영역 -->
+                <div class="flex-1 flex flex-col">
+                    <!-- 우측 팀 상단 코트 (Right Court) -->
+                    <div id="court-right-top" class="flex-1 flex items-center justify-center relative p-2">
+                        <div class="bg-gray-900/80 px-3 py-2 rounded-lg text-center shadow-lg border border-gray-600 min-w-[100px]">
+                            <span class="block text-xs text-gray-400 mb-0.5">Right Court</span>
+                            <span id="name-right-top" class="font-bold text-white whitespace-nowrap">R.Player 1</span>
+                            <div class="server-icon-container absolute -left-3 top-1/2 -translate-y-1/2 hidden">
+                                <svg viewBox="0 0 24 24" class="w-8 h-8 text-yellow-400 shuttle-icon drop-shadow-md" fill="currentColor"><path d="M12,21 C10,21 8.5,19.5 8.5,18 C8.5,16.5 10,15 12,15 C14,15 15.5,16.5 15.5,18 C15.5,19.5 14,21 12,21 Z M12,14 L8,2 L16,2 L12,14 Z M7,4 L10,14 L5,6 L7,4 Z M17,4 L19,6 L14,14 L17,4 Z"></path></svg>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- 우측 팀 하단 코트 (Left Court) -->
+                    <div id="court-right-bottom" class="flex-1 flex items-center justify-center relative p-2 border-t border-transparent">
+                        <div class="bg-gray-900/80 px-3 py-2 rounded-lg text-center shadow-lg border border-gray-600 min-w-[100px]">
+                            <span class="block text-xs text-gray-400 mb-0.5">Left Court</span>
+                            <span id="name-right-bottom" class="font-bold text-white whitespace-nowrap">R.Player 2</span>
+                            <div class="server-icon-container absolute -left-3 top-1/2 -translate-y-1/2 hidden">
+                                <svg viewBox="0 0 24 24" class="w-8 h-8 text-yellow-400 shuttle-icon drop-shadow-md" fill="currentColor"><path d="M12,21 C10,21 8.5,19.5 8.5,18 C8.5,16.5 10,15 12,15 C14,15 15.5,16.5 15.5,18 C15.5,19.5 14,21 12,21 Z M12,14 L8,2 L16,2 L12,14 Z M7,4 L10,14 L5,6 L7,4 Z M17,4 L19,6 L14,14 L17,4 Z"></path></svg>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <button id="btn-score-right" class="flex-1 bg-gray-800 rounded-2xl flex flex-col items-center justify-center border-4 border-transparent hover:border-gray-600 active:bg-gray-700 transition relative group shadow-2xl">
+            <div id="right-serving-indicator" class="absolute top-4 w-full text-center text-yellow-400 font-bold opacity-0 transition-opacity">
+                SERVING ◀
+            </div>
+            <div id="right-team-name" class="text-2xl font-bold text-gray-300 mb-2">Team R</div>
+            <div id="right-score" class="text-[12vw] leading-none font-black score-text text-white">0</div>
+            <div class="absolute bottom-4 opacity-50 group-hover:opacity-100 text-sm">터치하여 득점</div>
+        </button>
+    </main>
+
+    <div id="setup-modal" class="fixed inset-0 bg-black/80 backdrop-blur z-50 flex items-center justify-center p-4">
+        <div class="bg-gray-800 rounded-2xl shadow-2xl border border-gray-700 w-full max-w-3xl overflow-hidden flex flex-col">
+            <div class="bg-gray-900 px-6 py-4 border-b border-gray-700 flex justify-between items-center">
+                <h2 class="text-xl font-bold text-emerald-400">경기 초기 설정</h2>
+            </div>
+            <div class="p-6 flex-1 overflow-y-auto">
+                <div class="grid grid-cols-2 gap-8">
+                    <!-- 좌측 코트 설정 -->
+                    <div class="space-y-4 bg-gray-700/30 p-4 rounded-xl border border-gray-600">
+                        <h3 class="font-bold text-lg text-center border-b border-gray-600 pb-2">좌측 코트 팀</h3>
+                        <div>
+                            <label class="block text-xs text-gray-400 mb-1">팀 이름</label>
+                            <input type="text" id="input-left-team" value="청팀" class="w-full bg-gray-900 border border-gray-600 rounded px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block text-xs text-gray-400 mb-1">우측 코트 (시작 시)</label>
+                                <input type="text" id="input-left-p1" value="김철수" class="w-full bg-gray-900 border border-gray-600 rounded px-3 py-2 text-white text-sm focus:outline-none focus:border-emerald-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs text-gray-400 mb-1">좌측 코트 (시작 시)</label>
+                                <input type="text" id="input-left-p2" value="이영희" class="w-full bg-gray-900 border border-gray-600 rounded px-3 py-2 text-white text-sm focus:outline-none focus:border-emerald-500">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 우측 코트 설정 -->
+                    <div class="space-y-4 bg-gray-700/30 p-4 rounded-xl border border-gray-600">
+                        <h3 class="font-bold text-lg text-center border-b border-gray-600 pb-2">우측 코트 팀</h3>
+                        <div>
+                            <label class="block text-xs text-gray-400 mb-1">팀 이름</label>
+                            <input type="text" id="input-right-team" value="홍팀" class="w-full bg-gray-900 border border-gray-600 rounded px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block text-xs text-gray-400 mb-1">우측 코트 (시작 시)</label>
+                                <input type="text" id="input-right-p1" value="박지성" class="w-full bg-gray-900 border border-gray-600 rounded px-3 py-2 text-white text-sm focus:outline-none focus:border-emerald-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs text-gray-400 mb-1">좌측 코트 (시작 시)</label>
+                                <input type="text" id="input-right-p2" value="손흥민" class="w-full bg-gray-900 border border-gray-600 rounded px-3 py-2 text-white text-sm focus:outline-none focus:border-emerald-500">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 최초 서비스 선택 -->
+                <div class="mt-8 bg-gray-900 p-4 rounded-xl border border-gray-600">
+                    <h3 class="font-bold text-center mb-4 text-yellow-400">첫 서비스 팀 (Toss 승자)</h3>
+                    <div class="flex justify-center space-x-6">
+                        <label class="flex items-center space-x-2 cursor-pointer group">
+                            <input type="radio" name="first-serve" value="left" checked class="w-5 h-5 accent-emerald-500">
+                            <span class="group-hover:text-emerald-400 transition">좌측 코트 팀</span>
+                        </label>
+                        <label class="flex items-center space-x-2 cursor-pointer group">
+                            <input type="radio" name="first-serve" value="right" class="w-5 h-5 accent-emerald-500">
+                            <span class="group-hover:text-emerald-400 transition">우측 코트 팀</span>
+                        </label>
+                    </div>
+                    <p class="text-xs text-center text-gray-400 mt-3">* 0:0 상황이므로 첫 서비스는 각 팀의 <b>우측 코트</b> 선수가 담당합니다.</p>
+                </div>
+            </div>
+            <div class="p-4 bg-gray-900 border-t border-gray-700 flex justify-end">
+                <button id="btn-start-game" class="px-8 py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl shadow-lg transition w-full md:w-auto">
+                    경기 시작
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 커스텀 알림 모달 -->
+    <div id="alert-modal" class="fixed inset-0 bg-black/60 z-[60] flex items-center justify-center hidden opacity-0 transition-opacity">
+        <div class="bg-gray-800 p-6 rounded-xl shadow-2xl border border-gray-600 text-center max-w-sm w-full mx-4 transform scale-95 transition-transform">
+            <p id="alert-message" class="text-lg font-semibold mb-6 text-white"></p>
+            <button id="btn-alert-close" class="px-6 py-2 bg-emerald-600 hover:bg-emerald-500 rounded text-white font-bold w-full">확인</button>
+        </div>
+    </div>
+
+    <script>
+        // 커스텀 알림 함수 (alert 대체)
+        function showAlert(msg) {
+            const modal = document.getElementById('alert-modal');
+            const msgEl = document.getElementById('alert-message');
+            msgEl.textContent = msg;
+            modal.classList.remove('hidden');
+            // 애니메이션
+            setTimeout(() => {
+                modal.classList.remove('opacity-0');
+                modal.firstElementChild.classList.remove('scale-95');
+                modal.firstElementChild.classList.add('scale-100');
+            }, 10);
+        }
+
+        document.getElementById('btn-alert-close').addEventListener('click', () => {
+            const modal = document.getElementById('alert-modal');
+            modal.classList.add('opacity-0');
+            modal.firstElementChild.classList.remove('scale-100');
+            modal.firstElementChild.classList.add('scale-95');
+            setTimeout(() => modal.classList.add('hidden'), 300);
+        });
+
+        // 상태 관리 변수
+        let history = []; // 실행 취소를 위한 스택
+        let state = {
+            left: {
+                teamName: "Team L",
+                score: 0,
+                // 시각적 코트 위치 (Top: Left Court, Bottom: Right Court)
+                topPlayer: "L.Player 2",    // 좌측 팀 왼쪽 코트
+                bottomPlayer: "L.Player 1", // 좌측 팀 오른쪽 코트
+            },
+            right: {
+                teamName: "Team R",
+                score: 0,
+                // 시각적 코트 위치 (Top: Right Court, Bottom: Left Court)
+                topPlayer: "R.Player 1",    // 우측 팀 오른쪽 코트
+                bottomPlayer: "R.Player 2", // 우측 팀 왼쪽 코트
+            },
+            servingSide: 'left', // 'left' 또는 'right'
+            activeServerId: '',  // 현재 서버의 HTML 요소 ID
+            activeReceiverId: '' // 현재 리시버의 HTML 요소 ID
+        };
+
+        // DOM 요소 캐싱
+        const UI = {
+            leftScore: document.getElementById('left-score'),
+            rightScore: document.getElementById('right-score'),
+            leftName: document.getElementById('left-team-name'),
+            rightName: document.getElementById('right-team-name'),
+            
+            nameLeftTop: document.getElementById('name-left-top'),
+            nameLeftBottom: document.getElementById('name-left-bottom'),
+            nameRightTop: document.getElementById('name-right-top'),
+            nameRightBottom: document.getElementById('name-right-bottom'),
+
+            courtLeftTop: document.getElementById('court-left-top'),
+            courtLeftBottom: document.getElementById('court-left-bottom'),
+            courtRightTop: document.getElementById('court-right-top'),
+            courtRightBottom: document.getElementById('court-right-bottom'),
+
+            leftIndicator: document.getElementById('left-serving-indicator'),
+            rightIndicator: document.getElementById('right-serving-indicator'),
+        };
+
+        function saveHistory() {
+            history.push(JSON.parse(JSON.stringify(state)));
+        }
+
+        function addPoint(scoringSide) {
+            saveHistory();
+            
+            const prevServingSide = state.servingSide;
+            state[scoringSide].score++;
+
+            if (prevServingSide === scoringSide) {
+                // 득점 팀이 서비스 중이었던 경우: 점수 올리고 서버 위치 변경 (팀원 간 Swap)
+                const temp = state[scoringSide].topPlayer;
+                state[scoringSide].topPlayer = state[scoringSide].bottomPlayer;
+                state[scoringSide].bottomPlayer = temp;
+            } else {
+                // 리시브 팀이 득점한 경우: 점수 올리고 서비스 권한 획득 (위치 변경 없음)
+                state.servingSide = scoringSide;
+            }
+
+            updateServerReceiver();
+            render();
+            checkMatchPoint();
+        }
+
+        // BWF 규칙에 따른 서버와 리시버 결정
+        function updateServerReceiver() {
+            const side = state.servingSide;
+            const score = state[side].score;
+            const isEven = (score % 2 === 0);
+
+            // Left Side: Top = Left Court, Bottom = Right Court
+            // Right Side: Top = Right Court, Bottom = Left Court
+
+            if (side === 'left') {
+                if (isEven) {
+                    state.activeServerId = 'court-left-bottom'; // 우측 코트
+                    state.activeReceiverId = 'court-right-top'; // 대각선 우측 코트
+                } else {
+                    state.activeServerId = 'court-left-top';    // 좌측 코트
+                    state.activeReceiverId = 'court-right-bottom'; // 대각선 좌측 코트
+                }
+            } else { // servingSide === 'right'
+                if (isEven) {
+                    state.activeServerId = 'court-right-top'; // 우측 코트
+                    state.activeReceiverId = 'court-left-bottom'; // 대각선 우측 코트
+                } else {
+                    state.activeServerId = 'court-right-bottom'; // 좌측 코트
+                    state.activeReceiverId = 'court-left-top'; // 대각선 좌측 코트
+                }
+            }
+        }
+
+        function render() {
+            // 점수 및 이름 업데이트
+            UI.leftScore.textContent = state.left.score;
+            UI.rightScore.textContent = state.right.score;
+            UI.leftName.textContent = state.left.teamName;
+            UI.rightName.textContent = state.right.teamName;
+
+            UI.nameLeftTop.textContent = state.left.topPlayer;
+            UI.nameLeftBottom.textContent = state.left.bottomPlayer;
+            UI.nameRightTop.textContent = state.right.topPlayer;
+            UI.nameRightBottom.textContent = state.right.bottomPlayer;
+
+            // 서빙 인디케이터
+            if (state.servingSide === 'left') {
+                UI.leftIndicator.classList.remove('opacity-0');
+                UI.leftIndicator.classList.add('opacity-100');
+                UI.rightIndicator.classList.remove('opacity-100');
+                UI.rightIndicator.classList.add('opacity-0');
+            } else {
+                UI.rightIndicator.classList.remove('opacity-0');
+                UI.rightIndicator.classList.add('opacity-100');
+                UI.leftIndicator.classList.remove('opacity-100');
+                UI.leftIndicator.classList.add('opacity-0');
+            }
+
+            // 모든 코트 초기화
+            const courts = [UI.courtLeftTop, UI.courtLeftBottom, UI.courtRightTop, UI.courtRightBottom];
+            courts.forEach(court => {
+                court.classList.remove('active-court');
+                const icon = court.querySelector('.server-icon-container');
+                if(icon) icon.classList.add('hidden');
+            });
+
+            // 서버 및 리시버 하이라이트
+            const serverCourt = document.getElementById(state.activeServerId);
+            const receiverCourt = document.getElementById(state.activeReceiverId);
+
+            if (serverCourt) {
+                serverCourt.classList.add('active-court');
+                const icon = serverCourt.querySelector('.server-icon-container');
+                if(icon) icon.classList.remove('hidden');
+            }
+            if (receiverCourt) {
+                receiverCourt.classList.add('active-court');
+            }
+            
+            // 득점 버튼 색상 시각적 피드백
+            document.getElementById('btn-score-left').style.borderColor = state.servingSide === 'left' ? '#facc15' : 'transparent';
+            document.getElementById('btn-score-right').style.borderColor = state.servingSide === 'right' ? '#facc15' : 'transparent';
+        }
+
+        function checkMatchPoint() {
+            // 21점 도달 (2점차 이상) 또는 30점 도달 체크 (알림만 제공)
+            const l = state.left.score;
+            const r = state.right.score;
+            if ((l >= 21 || r >= 21) && Math.abs(l - r) >= 2) {
+                const winner = l > r ? state.left.teamName : state.right.teamName;
+                setTimeout(() => showAlert(`${winner} 게임 매치 포인트 승리!`), 100);
+            } else if (l === 30 || r === 30) {
+                const winner = l === 30 ? state.left.teamName : state.right.teamName;
+                setTimeout(() => showAlert(`최대 점수 도달! ${winner} 승리!`), 100);
+            }
+        }
+
+        function undo() {
+            if (history.length > 0) {
+                state = history.pop();
+                updateServerReceiver();
+                render();
+            } else {
+                showAlert("더 이상 실행 취소할 수 없습니다.");
+            }
+        }
+
+        function swapEnds() {
+            saveHistory();
+            
+            // 팀 정보 교환
+            const temp = state.left;
+            state.left = state.right;
+            state.right = temp;
+
+            // 좌우 변경 시 시각적 Top/Bottom 의미가 반전됨을 보정해야 함
+            // Left Team (기존 Right): Old Top(Right Court) -> New Bottom(Right Court)
+            const newLeftTop = state.left.bottomPlayer;
+            const newLeftBottom = state.left.topPlayer;
+            state.left.topPlayer = newLeftTop;
+            state.left.bottomPlayer = newLeftBottom;
+
+            // Right Team (기존 Left): Old Top(Left Court) -> New Bottom(Left Court)
+            const newRightTop = state.right.bottomPlayer;
+            const newRightBottom = state.right.topPlayer;
+            state.right.topPlayer = newRightTop;
+            state.right.bottomPlayer = newRightBottom;
+
+            // 서비스 사이드 반전
+            state.servingSide = state.servingSide === 'left' ? 'right' : 'left';
+
+            updateServerReceiver();
+            render();
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            // 점수 버튼
+            document.getElementById('btn-score-left').addEventListener('click', () => addPoint('left'));
+            document.getElementById('btn-score-right').addEventListener('click', () => addPoint('right'));
+
+            // 상단 컨트롤
+            document.getElementById('btn-undo').addEventListener('click', undo);
+            document.getElementById('btn-swap').addEventListener('click', swapEnds);
+            document.getElementById('btn-reset').addEventListener('click', () => {
+                document.getElementById('setup-modal').classList.remove('hidden');
+            });
+
+            // 설정 완료 및 게임 시작
+            document.getElementById('btn-start-game').addEventListener('click', () => {
+                history = [];
+                
+                // 모달 입력값 반영
+                state.left.teamName = document.getElementById('input-left-team').value || "Team L";
+                state.right.teamName = document.getElementById('input-right-team').value || "Team R";
+                
+                // Left 팀 (Bottom이 Right Court, Top이 Left Court)
+                state.left.bottomPlayer = document.getElementById('input-left-p1').value;
+                state.left.topPlayer = document.getElementById('input-left-p2').value;
+                
+                // Right 팀 (Top이 Right Court, Bottom이 Left Court)
+                state.right.topPlayer = document.getElementById('input-right-p1').value;
+                state.right.bottomPlayer = document.getElementById('input-right-p2').value;
+
+                state.left.score = 0;
+                state.right.score = 0;
+
+                const firstServe = document.querySelector('input[name="first-serve"]:checked').value;
+                state.servingSide = firstServe;
+
+                document.getElementById('setup-modal').classList.add('hidden');
+                
+                updateServerReceiver();
+                render();
+            });
+
+            // 초기 렌더링 (모달 열어두기)
+            // updateServerReceiver();
+            // render();
+        });
+
+    </script>
+</body>
+</html>
